@@ -1,0 +1,21 @@
+﻿services:
+  postgres:
+    image: postgres:16
+    container_name: leaflens-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: leaflens_user
+      POSTGRES_PASSWORD: leaflens_dev_password
+      POSTGRES_DB: leaflens
+    ports:
+      - "5433:5432"
+    volumes:
+      - leaflens_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U leaflens_user -d leaflens"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  leaflens_postgres_data:
