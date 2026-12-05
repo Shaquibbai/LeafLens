@@ -1,7 +1,7 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
+// LeafLens Prisma 7 Schema
+// Matches docs/DATABASE_DESIGN.md and docs/API_CONTRACT.md
+// PostgreSQL-specific constraints (CHECK, partial unique indexes, triggers, views)
+// are defined in prisma/migrations/20261205000000_init_leaflens/migration.sql
 
 generator client {
   provider = "prisma-client"
@@ -10,4 +10,328 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+enum UserRole {
+  FARMER
+  CONSULTANT
+  ADMIN
+
+  @@map("user_role")
+}
+
+enum VerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("verification_status")
+}
+
+enum PostStatus {
+  SUSPECTED
+  REVIEW_REQUIRED
+  CONFIRMED
+
+  @@map("post_status")
+}
+
+enum PostReportStatus {
+  PENDING
+  REVIEWED
+  DISMISSED
+
+  @@map("post_report_status")
+}
+
+enum ModerationTargetType {
+  POST
+  COMMENT
+
+  @@map("moderation_target_type")
+}
+
+enum ModerationActionType {
+  HIDE
+  RESTORE
+  REMOVE
+
+  @@map("moderation_action_type")
+}
+
+model User {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name           String   @db.VarChar(150)
+  email          String   @unique @db.VarChar(255)
+  passwordHash   String   @map("password_hash") @db.Text
+  role           UserRole
+  profileImageUrl String? @map("profile_image_url") @db.Text
+  contactDetails String?  @map("contact_details") @db.Text
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  posts                   Post[]                          @relation("PostAuthor")
+  comments                Comment[]                       @relation("CommentAuthor")
+  verificationRequests    ConsultantVerificationRequest[] @relation("ConsultantApplicant")
+  reviewedVerifications   ConsultantVerificationRequest[] @relation("VerificationReviewer")
+  consultantConfirmations ConsultantConfirmation[]        @relation("ConfirmationConsultant")
+  postStatusChanges       PostStatusHistory[]             @relation("StatusChanger")
+  submittedReports        PostReport[]                    @relation("ReportAuthor")
+  reviewedReports         PostReport[]                    @relation("ReportReviewer")
+  moderationActions       ModerationAction[]              @relation("ModerationAdmin")
+  auditLogs               AuditLog[]                      @relation("AuditActor")
+
+  @@index([role], map: "idx_users_role")
+  @@map("users")
+}
+
+model ConsultantVerificationRequest {
+  id                 String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  consultantId       String             @map("consultant_id") @db.Uuid
+  status             VerificationStatus @default(PENDING)
+  credentialsSummary String?            @map("credentials_summary") @db.Text
+  documentReference  String?            @map("document_reference") @db.Text
+  submittedAt        DateTime           @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  reviewedAt         DateTime?          @map("reviewed_at") @db.Timestamptz(6)
+  reviewedByAdminId  String?            @map("reviewed_by_admin_id") @db.Uuid
+  reviewRemarks      String?            @map("review_remarks") @db.Text
+
+  consultant      User  @relation("ConsultantApplicant", fields: [consultantId], references: [id], onDelete: Restrict)
+  reviewedByAdmin User? @relation("VerificationReviewer", fields: [reviewedByAdminId], references: [id], onDelete: Restrict)
+
+  @@index([consultantId, submittedAt(sort: Desc)], map: "idx_cvr_consultant_submitted")
+  @@index([status, submittedAt], map: "idx_cvr_status_submitted")
+  @@map("consultant_verification_requests")
+}
+
+model Division {
+  id   String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name String  @unique @db.VarChar(100)
+  code String? @unique @db.VarChar(20)
+
+  districts District[]
+
+  @@map("divisions")
+}
+
+model District {
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  divisionId String  @map("division_id") @db.Uuid
+  name       String  @unique @db.VarChar(100)
+  code       String? @unique @db.VarChar(20)
+
+  division Division  @relation(fields: [divisionId], references: [id], onDelete: Restrict)
+  upazilas Upazila[]
+  posts    Post[]
+
+  @@index([divisionId], map: "idx_districts_division_id")
+  @@map("districts")
+}
+
+model Upazila {
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  districtId String  @map("district_id") @db.Uuid
+  name       String  @db.VarChar(120)
+  code       String? @unique @db.VarChar(20)
+
+  district District @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  posts    Post[]   @relation("PostUpazila")
+
+  @@unique([districtId, name], map: "uq_upazilas_district_name")
+  @@unique([districtId, id], map: "uq_upazilas_district_id_id")
+  @@index([districtId], map: "idx_upazilas_district_id")
+  @@map("upazilas")
+}
+
+model Crop {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name           String   @unique @db.VarChar(120)
+  scientificName String?  @map("scientific_name") @db.VarChar(180)
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  diseases Disease[]
+  posts    Post[]
+
+  @@map("crops")
+}
+
+model Disease {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  cropId      String?  @map("crop_id") @db.Uuid
+  name        String   @db.VarChar(150)
+  description String?  @db.Text
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  crop          Crop?                    @relation(fields: [cropId], references: [id], onDelete: Restrict)
+  confirmations ConsultantConfirmation[]
+
+  @@index([cropId], map: "idx_diseases_crop_id")
+  @@map("diseases")
+}
+
+model Post {
+  id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  authorId    String     @map("author_id") @db.Uuid
+  cropId      String     @map("crop_id") @db.Uuid
+  districtId  String     @map("district_id") @db.Uuid
+  upazilaId   String     @map("upazila_id") @db.Uuid
+  latitude    Float?     @db.DoublePrecision
+  longitude   Float?     @db.DoublePrecision
+  description String?    @db.Text
+  status      PostStatus @default(SUSPECTED)
+  isHidden    Boolean    @default(false) @map("is_hidden")
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt   DateTime?  @map("deleted_at") @db.Timestamptz(6)
+
+  author   User     @relation("PostAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  crop     Crop     @relation(fields: [cropId], references: [id], onDelete: Restrict)
+  district District @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  upazila  Upazila  @relation("PostUpazila", fields: [districtId, upazilaId], references: [districtId, id], onDelete: Restrict)
+
+  images            PostImage[]
+  comments          Comment[]
+  confirmations     ConsultantConfirmation[]
+  statusHistory     PostStatusHistory[]
+  reports           PostReport[]
+  moderationActions ModerationAction[]
+
+  @@index([authorId], map: "idx_posts_author_id")
+  @@index([cropId], map: "idx_posts_crop_id")
+  @@index([districtId, upazilaId], map: "idx_posts_district_upazila")
+  @@index([status, createdAt(sort: Desc)], map: "idx_posts_status_created_at")
+  @@index([createdAt(sort: Desc)], map: "idx_posts_created_at")
+  @@map("posts")
+}
+
+model PostImage {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  postId       String   @map("post_id") @db.Uuid
+  imageData    Bytes    @map("image_data") @db.ByteA
+  mimeType     String   @map("mime_type") @db.VarChar(50)
+  fileSize     Int      @map("file_size")
+  displayOrder Int      @map("display_order") @db.SmallInt
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Restrict)
+
+  @@unique([postId, displayOrder], map: "uq_post_images_post_order")
+  @@index([postId], map: "idx_post_images_post_id")
+  @@map("post_images")
+}
+
+model Comment {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  postId    String    @map("post_id") @db.Uuid
+  authorId  String    @map("author_id") @db.Uuid
+  body      String    @db.Text
+  isHidden  Boolean   @default(false) @map("is_hidden")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  post              Post               @relation(fields: [postId], references: [id], onDelete: Restrict)
+  author            User               @relation("CommentAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  moderationActions ModerationAction[]
+
+  @@index([postId, createdAt], map: "idx_comments_post_created")
+  @@index([authorId], map: "idx_comments_author_id")
+  @@map("comments")
+}
+
+model ConsultantConfirmation {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  postId             String    @map("post_id") @db.Uuid
+  consultantId       String    @map("consultant_id") @db.Uuid
+  diseaseId          String    @map("disease_id") @db.Uuid
+  remarks            String?   @db.Text
+  isCurrent          Boolean   @default(true) @map("is_current")
+  confirmedAt        DateTime  @default(now()) @map("confirmed_at") @db.Timestamptz(6)
+  invalidatedAt      DateTime? @map("invalidated_at") @db.Timestamptz(6)
+  invalidationReason String?   @map("invalidation_reason") @db.Text
+
+  post       Post    @relation(fields: [postId], references: [id], onDelete: Restrict)
+  consultant User    @relation("ConfirmationConsultant", fields: [consultantId], references: [id], onDelete: Restrict)
+  disease    Disease @relation(fields: [diseaseId], references: [id], onDelete: Restrict)
+
+  @@index([postId, confirmedAt(sort: Desc)], map: "idx_confirmations_post_confirmed")
+  @@index([consultantId], map: "idx_confirmations_consultant_id")
+  @@index([diseaseId], map: "idx_confirmations_disease_id")
+  @@map("consultant_confirmations")
+}
+
+model PostStatusHistory {
+  id              String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  postId          String      @map("post_id") @db.Uuid
+  oldStatus       PostStatus? @map("old_status")
+  newStatus       PostStatus  @map("new_status")
+  changedByUserId String?     @map("changed_by_user_id") @db.Uuid
+  reason          String?     @db.Text
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  post          Post  @relation(fields: [postId], references: [id], onDelete: Restrict)
+  changedByUser User? @relation("StatusChanger", fields: [changedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([postId, createdAt], map: "idx_post_status_history_post_created")
+  @@map("post_status_history")
+}
+
+model PostReport {
+  id                String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  postId            String           @map("post_id") @db.Uuid
+  reporterId        String           @map("reporter_id") @db.Uuid
+  reason            String           @db.VarChar(150)
+  details           String?          @db.Text
+  status            PostReportStatus @default(PENDING)
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  reviewedAt        DateTime?        @map("reviewed_at") @db.Timestamptz(6)
+  reviewedByAdminId String?          @map("reviewed_by_admin_id") @db.Uuid
+
+  post            Post  @relation(fields: [postId], references: [id], onDelete: Restrict)
+  reporter        User  @relation("ReportAuthor", fields: [reporterId], references: [id], onDelete: Restrict)
+  reviewedByAdmin User? @relation("ReportReviewer", fields: [reviewedByAdminId], references: [id], onDelete: Restrict)
+
+  @@unique([postId, reporterId], map: "uq_post_reports_post_reporter")
+  @@index([status, createdAt], map: "idx_post_reports_status_created")
+  @@map("post_reports")
+}
+
+model ModerationAction {
+  id              String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  adminId         String               @map("admin_id") @db.Uuid
+  targetType      ModerationTargetType @map("target_type")
+  targetPostId    String?              @map("target_post_id") @db.Uuid
+  targetCommentId String?              @map("target_comment_id") @db.Uuid
+  action          ModerationActionType
+  reason          String               @db.Text
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  admin         User     @relation("ModerationAdmin", fields: [adminId], references: [id], onDelete: Restrict)
+  targetPost    Post?    @relation(fields: [targetPostId], references: [id], onDelete: Restrict)
+  targetComment Comment? @relation(fields: [targetCommentId], references: [id], onDelete: Restrict)
+
+  @@index([adminId, createdAt(sort: Desc)], map: "idx_moderation_admin_created")
+  @@index([targetPostId], map: "idx_moderation_target_post")
+  @@index([targetCommentId], map: "idx_moderation_target_comment")
+  @@map("moderation_actions")
+}
+
+model AuditLog {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  action      String   @db.VarChar(100)
+  entityType  String   @map("entity_type") @db.VarChar(100)
+  entityId    String?  @map("entity_id") @db.Uuid
+  details     Json?    @db.JsonB
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actorUser User? @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([entityType, entityId], map: "idx_audit_entity")
+  @@index([actorUserId, createdAt(sort: Desc)], map: "idx_audit_actor_created")
+  @@index([createdAt(sort: Desc)], map: "idx_audit_created_at")
+  @@map("audit_logs")
 }
