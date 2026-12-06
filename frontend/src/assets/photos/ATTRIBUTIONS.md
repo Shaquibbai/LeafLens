@@ -1,0 +1,16 @@
+# LeafLens Photographic Assets & Attributions
+
+All agricultural photographs in `frontend/src/assets/photos/` are real, open-license photographs sourced from Wikimedia Commons. No AI-generated agricultural imagery is used.
+
+None of the downloaded image files have been cropped or edited on disk; responsive display framing uses CSS `object-cover` and `object-position`.
+
+| Asset File | Subject & Usage | Author | Wikimedia Commons File Page | License | License URL | Original Size & Modification Status |
+|---|---|---|---|---|---|---|
+| `login-hero.jpg` | Bangladeshi farmers transplanting rice in a paddy field (`/login`, `/forgot-password`, `/reset-password`) | Md.Alamgir kobir | https://commons.wikimedia.org/wiki/File:Farmer_working_in_a_field,_Bangladesh.jpg | CC BY-SA 4.0 | https://creativecommons.org/licenses/by-sa/4.0 | Original `3264×2448` (downloaded `1920px` wide thumbnail; unmodified) |
+| `register-hero.jpg` | Paddy (rice) field in Bangladesh (`/register`, `/consultant/apply`) | Shahidul Hasan Roman | https://commons.wikimedia.org/wiki/File:A_paddy_field_(rice_field)_in_bangladesh.jpg | CC BY-SA 4.0 | https://creativecommons.org/licenses/by-sa/4.0 | Original `4000×3000` (downloaded `1920px` wide thumbnail; unmodified) |
+| `potato-late-blight.jpg` | Potato leaf showing *Phytophthora infestans* late blight symptoms (Community feed & post detail) | Howard F. Schwartz, Colorado State University, United States | https://commons.wikimedia.org/wiki/File:Late_blight_on_potato_leaf_2.jpg | CC BY 3.0 US | https://creativecommons.org/licenses/by/3.0/us/deed.en | Original `3072×1928` (downloaded `1920px` wide thumbnail; unmodified) |
+| `potato-leaf-underside.jpg` | Potato leaf with *Phytophthora infestans* lesion and sporulation (Post detail gallery) | Björn Andersson (SLU) | https://commons.wikimedia.org/wiki/File:Potato_Late_Blight.JPG | CC BY-SA 4.0 | https://creativecommons.org/licenses/by-sa/4.0 | Original `2048×1536` (downloaded `1920px` wide thumbnail; unmodified) |
+| `potato-field-context.jpg` | Potato field in Munshiganj, Bangladesh (Post detail gallery) | কুউ পুলক | https://commons.wikimedia.org/wiki/File:Potato_field_bd.jpg | CC BY-SA 4.0 | https://creativecommons.org/licenses/by-sa/4.0 | Original `4128×3096` (downloaded `1920px` wide thumbnail; unmodified) |
+| `mustard-aphid.jpg` | *Lipaphis erysimi* (mustard aphid) on mustard flower bud (Community feed & Rahima's profile) | Zeynel Cebeci | https://commons.wikimedia.org/wiki/File:Lipaphis_erysimi_-_Mustard_aphid_-_Hardal_biti_01.jpg | CC BY-SA 4.0 | https://creativecommons.org/licenses/by-sa/4.0 | Original `1330×913` (original file; unmodified) |
+| `rice-aman-harvest.jpg` | Harvesting paddy in Sunamganj, Bangladesh (Community feed & Rahima's profile) | Balaram Mahalder | https://commons.wikimedia.org/wiki/File:Agriculture_of_Bangladesh_1.jpg | CC BY-SA 3.0 | https://creativecommons.org/licenses/by-sa/3.0 | Original `2400×1570` (downloaded `1920px` wide thumbnail; unmodified) |
+| `eggplant-borer.jpg` | *Leucinodes orbonalis* (brinjal fruit borer) feeding damage on eggplant (Profile & feed) | Chirag85 | https://commons.wikimedia.org/wiki/File:Leucinodes_orbonalis_(Brinjal_Fruit_Borer).jpg | CC BY-SA 4.0 | https://creativecommons.org/licenses/by-sa/4.0 | Original `4736×3548` (downloaded `1920px` wide thumbnail; unmodified) |
