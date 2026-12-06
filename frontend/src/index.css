@@ -1,20 +1,61 @@
-
 @import "tailwindcss";
+@import "./styles/tokens.css";
 
-:root {
-    font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
-    font-synthesis: none;
-    text-rendering: optimizeLegibility;
+@theme inline {
+  --color-forest: var(--ll-forest);
+  --color-forest-hover: var(--ll-forest-hover);
+  --color-forest-soft: var(--ll-forest-soft);
+  --color-leaf: var(--ll-leaf);
+  --color-leaf-soft: var(--ll-leaf-soft);
+  --color-ivory: var(--ll-ivory);
+  --color-surface: var(--ll-surface);
+  --color-surface-muted: var(--ll-surface-muted);
+  --color-charcoal: var(--ll-charcoal);
+  --color-charcoal-muted: var(--ll-charcoal-muted);
+  --color-terracotta: var(--ll-terracotta);
+  --color-terracotta-soft: var(--ll-terracotta-soft);
+  --color-terracotta-border: var(--ll-terracotta-border);
+  --color-amber-warm: var(--ll-amber);
+  --color-amber-soft: var(--ll-amber-soft);
+  --color-border-subtle: var(--ll-border);
+  --color-border-strong: var(--ll-border-strong);
+  --color-danger: var(--ll-danger);
+  --color-danger-soft: var(--ll-danger-soft);
+
+  --font-sans: var(--ll-font-sans);
+  --font-display: var(--ll-font-display);
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+    border-color: var(--ll-border);
+  }
+
+  html {
+    font-family: var(--ll-font-sans);
+    color: var(--ll-charcoal);
+    background-color: var(--ll-ivory);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-}
+  }
 
-* {
-    box-sizing: border-box;
-}
-
-body {
+  body {
     margin: 0;
     min-width: 320px;
     min-height: 100vh;
+    background-color: var(--ll-ivory);
+    color: var(--ll-charcoal);
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.02em;
+    color: var(--ll-charcoal);
+  }
+}
+
+.font-editorial {
+  font-family: var(--ll-font-display);
 }

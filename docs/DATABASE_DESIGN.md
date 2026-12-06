@@ -48,7 +48,10 @@ the team's Prisma naming convention.
   `consultant_verification_requests`   Verification applications and admin
                                        decisions
 
+  `divisions`                          Bangladesh administrative divisions
+
   `districts`                          Bangladesh administrative districts
+                                       linked to their parent division
 
   `upazilas`                           Upazilas linked to their parent
                                        district
@@ -125,7 +128,7 @@ users ──< posts ──< post_images
   ├──< moderation_actions
   └──< audit_logs
 
-districts ──< upazilas ──< posts
+divisions ──< districts ──< upazilas ──< posts
 crops ──< posts
 crops ──< diseases
 ```
@@ -170,27 +173,50 @@ and when. Enforce that the applicant is a consultant in application
 logic and, where practical, with database constraints or controlled
 database routines.
 
-### 4.3 `districts` and `upazilas`
+### 4.3 `divisions`, `districts`, and `upazilas`
+
+Authoritative source: BBS / UN OCHA COD-AB (`cod-ab-bgd` v03, see
+`docs/GEOGRAPHICAL_DATA_ATTRIBUTION.md`): 8 divisions, 64 districts, and
+495 upazilas.
 
 Suggested fields:
 
--   `districts`: `id`, `name`, optional stable administrative code.
--   `upazilas`: `id`, `district_id`, `name`, optional stable
-    administrative code.
+-   `divisions`: `id` (internal UUID PK or canonical P-code), `code`
+    (`VARCHAR`, `NOT NULL UNIQUE`, e.g., `'BD50'`), `name`, `name_bn`.
+-   `districts`: `id` (internal UUID PK or canonical P-code),
+    `division_id` (required FK to `divisions`), `code` (`VARCHAR`,
+    `NOT NULL UNIQUE`, e.g., `'BD5010'`), `name`, `name_bn`.
+-   `upazilas`: `id` (internal UUID PK or canonical P-code),
+    `district_id` (required FK to `districts`), `code` (`VARCHAR`,
+    `NOT NULL UNIQUE`, e.g., `'BD50100094'`), `name`, `name_bn`.
 
-Recommended constraints:
+API vs. Database ID convention:
 
--   District names/codes should be unique according to the chosen
-    national data source.
--   Upazila names/codes should be unique within their district.
--   Every upazila must reference an existing district.
--   A post must reference both a district and an upazila.
--   The selected upazila must belong to the selected district. Enforce
-    this in the backend and consider a composite foreign-key design if
-    the chosen key structure supports it.
+-   PostgreSQL may keep internal UUID primary keys (`id`) alongside
+    `NOT NULL UNIQUE` canonical P-code `code` columns, OR use the P-code
+    string directly as primary key.
+-   In either design, the REST API exposes and accepts the canonical
+    string P-codes (`BD10`, `BD1004`, `BD50100094`, preserving leading
+    zeroes) rather than synthetic slugs.
 
-Use a trusted, consistent administrative-location dataset. Do not rely
-on free-text district/upazila names in posts.
+Recommended constraints and urban-unit separation:
+
+-   Administrative `code` values must be `NOT NULL UNIQUE` strings with
+    leading zeroes preserved.
+-   Every district must reference an existing division; every upazila
+    must reference an existing district.
+-   A post must reference both a valid district and a valid upazila
+    belonging to that district (enforced via backend check and/or
+    composite foreign key `(district_id, upazila_id)`).
+-   COD-AB includes 12 City Corporations alongside the 495 Upazilas at
+    Admin-3 (`bgd_admin3`, 507 total features). Do **not** seed those
+    12 City Corporations into `upazilas` as ordinary upazilas; store them
+    in a separate `city_corporations` table or behind an explicit
+    `admin_unit_type` enum (`'UPAZILA' | 'CITY_CORPORATION'`) filtered
+    to `'UPAZILA'` for all `/locations/upazilas` and post-location
+    validations.
+-   Do not rely on free-text district/upazila names or synthetic Sadar
+    placeholders.
 
 ### 4.4 `crops` and `diseases`
 
@@ -222,6 +248,10 @@ Suggested fields:
 -   `status` --- `SUSPECTED`, `REVIEW_REQUIRED`, or `CONFIRMED`.
 -   `created_at`, `updated_at`
 -   `deleted_at` --- nullable soft-delete timestamp.
+-   `deleted_by` --- nullable deletion source (`'AUTHOR'` vs
+    `'MODERATION'`) so admin moderation can inspect author-deleted
+    content and resolve flags without overriding voluntary author
+    deletion via `RESTORE`.
 
 Rules:
 
@@ -274,6 +304,8 @@ Suggested fields:
 -   `body`
 -   `created_at`, `updated_at`
 -   `deleted_at` --- nullable if comment deletion is soft-deleted.
+-   `deleted_by` --- nullable deletion source (`'AUTHOR'` vs
+    `'MODERATION'`).
 
 Rules:
 
@@ -335,21 +367,30 @@ Create a history row whenever a post is created or its status changes.
 This preserves the transition from suspected to confirmed and the later
 transition to review-required if images are changed.
 
-### 4.10 `post_reports`
+### 4.10 `post_reports` (content moderation flags)
 
 Suggested fields:
 
 -   `id`
--   `post_id`
+-   `target_type` (`'POST' | 'COMMENT'`) and nullable `post_id` /
+    `comment_id` (enforced with integrity `CHECK` constraint so both
+    posts and comments can be flagged).
 -   `reporter_id`
 -   `reason`
 -   `details` --- optional.
--   `status` --- for example `PENDING`, `REVIEWED`, `DISMISSED`.
--   `created_at`, `reviewed_at`
+-   `status` --- `'PENDING'`, `'DISMISSED'`, or `'REMOVED'`.
+-   `reviewed_by_admin_id`, `reviewed_at`, `resolution_note` --- nullable
+    until reviewed.
+-   `created_at`
 
-Prevent accidental duplicate reports by the same user on the same post
-if that is the agreed product behavior. A report submitted by a user is
-a moderation flag; it is not a disease confirmation.
+Enforce uniqueness per `(reporter_id, post_id)` and
+`(reporter_id, comment_id)` to prevent duplicate flags from the same user
+against the same target. A report submitted by a user is a moderation
+flag; it is not a disease confirmation. Dismissing one flag does not
+affect sibling flags on the same target; hiding a target resolves all
+outstanding `PENDING` flags to `REMOVED` while keeping prior `DISMISSED`
+flags as `DISMISSED`. Restoring moderation-hidden content must not reopen
+resolved flags.
 
 ### 4.11 `moderation_actions`
 
@@ -374,18 +415,21 @@ integrity ambiguous.
 Suggested fields:
 
 -   `id`
--   `actor_user_id` --- nullable for system events where appropriate.
+-   `actor_user_id` --- nullable only for system events; preserve actor
+    identity snapshot (`actor_name`).
 -   `action`
 -   `entity_type`
 -   `entity_id`
--   `details` --- structured JSON where useful.
+-   `target_label` --- denormalized snapshot string so audit logs remain
+    readable if target users/content are suspended or deleted.
+-   `details` --- structured text or JSON where useful.
 -   `created_at`
 
 Use audit logs for important actions such as consultant verification
-decisions, moderation, and other sensitive administrative changes. Do
-not store passwords, JWTs, or other secrets in audit details. Audit
-records should not be silently edited or deleted through normal
-application flows.
+decisions, user suspension/reactivation, flag dismissals, and moderation
+hide/restore actions. Store actor/target snapshots alongside IDs, reject
+any update or deletion on audit rows, and never store passwords, JWTs,
+or secrets in audit details.
 
 ------------------------------------------------------------------------
 
