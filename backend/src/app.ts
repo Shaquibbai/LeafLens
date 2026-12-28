@@ -1,10 +1,11 @@
 
-import 'dotenv/config'
-
 import express from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
 import morgan from 'morgan'
+import { env } from './config/env'
+import { errorHandler, notFoundHandler } from './middleware/errorHandler'
+import { locationRouter } from './routes/locationRoutes'
 
 const app = express()
 
@@ -13,9 +14,10 @@ app.use(helmet())
 
 // Frontend communication
 app.use(
-    cors({
-      origin: process.env.FRONTEND_URL || 'http://localhost:5173',
-    }),
+  cors({
+    origin: env.FRONTEND_URL,
+    credentials: true,
+  }),
 )
 
 // Request logging
@@ -31,5 +33,12 @@ app.get('/api/health', (_req, res) => {
     message: 'LeafLens API is running',
   })
 })
+
+// Public location routes
+app.use('/api/locations', locationRouter)
+
+// 404 & centralized error handling
+app.use(notFoundHandler)
+app.use(errorHandler)
 
 export default app
